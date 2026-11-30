@@ -46,7 +46,7 @@
       <section class="room-view hidden" id="room-view">
         <div class="room-heading">
           <div><div class="eyebrow room-eyebrow"><span class="live-dot"></span> LIVE SESSION <span class="heading-separator">/</span> <span id="member-count">1 member</span></div><h1 id="room-title">Planning session</h1></div>
-          <div class="room-controls"><button class="secondary-button" id="share-button"><span>↗</span> Share session</button><button class="icon-button" id="settings-button" aria-label="Session settings" title="Session settings">⚙</button><button class="icon-button" id="leave-button" aria-label="Leave session" title="Leave session">↪</button></div>
+          <div class="room-controls"><button class="secondary-button" id="share-button"><span>↗</span> Share session</button><button class="icon-button" id="settings-button" aria-label="Session settings" title="Session settings">⚙</button><button class="secondary-button exit-button" id="leave-button"><span id="exit-icon">↪</span><span id="exit-label">Leave session</span></button></div>
         </div>
         <div class="share-strip hidden" id="share-strip"><div class="share-label">SESSION LINK</div><input id="session-link" readonly aria-label="Session link"><button id="copy-button" class="copy-button">Copy link</button><span id="copy-status" class="copy-status" aria-live="polite"></span></div>
 
@@ -61,13 +61,13 @@
               <div id="results" class="results hidden"></div>
             </section>
 
+          </div>
+
+          <aside class="side-column">
             <section class="panel people-panel">
               <div class="panel-heading compact-heading"><div><div class="section-kicker">AT THE TABLE</div><h2>People here <span class="muted" id="people-total">(0)</span></h2></div><span class="participants-note">Everyone gets a seat</span></div>
               <div id="people-list" class="people-list"></div>
             </section>
-          </div>
-
-          <aside class="side-column">
             <section class="panel organiser-panel" id="organiser-panel">
               <div class="section-kicker">NEXT UP</div><h2>Start a round</h2><p>Enter the ticket the team is estimating.</p>
               <form id="round-form"><label class="field-label" for="ticket-id">Ticket ID or title</label><div class="round-input-row"><input id="ticket-id" placeholder="e.g. MIN-284" maxlength="60" required><button class="square-button" type="submit" aria-label="Start round">✳</button></div></form>

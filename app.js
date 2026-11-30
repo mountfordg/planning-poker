@@ -69,7 +69,8 @@ function renderPeople(state) {
     const value = state.round?.valuesByName?.[member.name];
     const status = state.round ? (member.voted ? (state.round.reveal ? 'Revealed' : 'Voted') : 'Thinking') : 'Here';
     const detail = member.voted && state.round?.reveal && value !== undefined ? ` · ${value === '?' ? 'Unsure' : esc(value)}` : '';
-    return `<div class="person-row"><div class="avatar avatar-${index % 6}">${esc(member.name.slice(0,1).toUpperCase())}</div><div class="person-name">${esc(member.name)}${member.role === 'organiser' ? '<span class="organiser-tag">HOST</span>' : ''}</div><div class="person-status"><span class="person-indicator ${member.voted ? 'done' : ''}"></span>${status}${detail}</div></div>`;
+    const removeButton = member.memberId && member.role !== 'organiser' ? `<button class="remove-person" type="button" data-member-id="${esc(member.memberId)}" data-member-name="${esc(member.name)}" aria-label="Remove ${esc(member.name)}" title="Remove ${esc(member.name)}">×</button>` : '';
+    return `<div class="person-row"><div class="avatar avatar-${index % 6}">${esc(member.name.slice(0,1).toUpperCase())}</div><div class="person-name">${esc(member.name)}${member.role === 'organiser' ? '<span class="organiser-tag">HOST</span>' : ''}</div><div class="person-status"><span class="person-indicator ${member.voted ? 'done' : ''}"></span>${status}${detail}</div>${removeButton}</div>`;
   }).join('') || '<p class="empty-note">Waiting for people to join.</p>';
 }
 function renderResults(state) {
@@ -122,6 +123,11 @@ function render(state) {
   $('#round-id').textContent = current ? current.id : 'Ready when you are';
   $('#round-state').innerHTML = current ? current.reveal ? '<span class="state-dot revealed-state"></span> Estimates revealed' : '<span class="state-dot active-state"></span> Voting is open' : '<span class="state-dot"></span> No active round';
   const organiser = isOrganiser();
+  $('#leave-button').classList.toggle('end-session', organiser);
+  $('#exit-label').textContent = organiser ? 'End session' : 'Leave session';
+  $('#exit-icon').textContent = organiser ? '■' : '↪';
+  $('#leave-button').setAttribute('aria-label', organiser ? 'End session' : 'Leave session');
+  $('#leave-button').title = organiser ? 'End session for everyone' : 'Leave session';
   $('#organiser-panel').classList.toggle('hidden', !organiser);
   $('#settings-button').classList.toggle('hidden', !organiser);
   $('#reveal-button').classList.toggle('hidden', !organiser || !current || current.reveal);
@@ -140,9 +146,11 @@ async function poll() {
   app.polling = true;
   try {
     const state = await api(`/api/state?version=${app.version}`, null, 'GET');
+    if (state.ended) return exitSession('The organiser ended this session.');
+    if (state.removed) return exitSession('The organiser removed you from this session.');
     if (state.version !== app.version || !app.state) render(state);
   } catch (error) {
-    if (error.message.includes('expired')) { app.token = null; sessionStorage.removeItem(`point:${app.roomId}`); history.replaceState({}, '', '/'); showWelcome(); showError('#entry-error', 'This session has ended. Start or join a room to continue.'); }
+    if (error.message.includes('expired')) exitSession('Your session has ended. Start or join a room to continue.');
     else await new Promise(resolve => setTimeout(resolve, 1800));
   } finally { app.polling = false; if (app.token) poll(); }
 }
@@ -159,9 +167,27 @@ $('#copy-button').addEventListener('click', async () => {
   catch { $('#session-link').select(); document.execCommand('copy'); $('#copy-status').textContent = 'Copied'; }
   setTimeout(() => { $('#copy-status').textContent = ''; }, 1800);
 });
+function exitSession(message = '') {
+  sessionStorage.removeItem(`point:${app.roomId}`); sessionStorage.removeItem(`point-name:${app.roomId}`);
+  app.token = null; app.roomId = null; app.state = null; app.version = -1;
+  history.replaceState({}, '', '/'); showWelcome();
+  if (message) showError('#entry-error', message);
+}
 $('#leave-button').addEventListener('click', async () => {
-  try { await api('/api/action', { type: 'leave' }); } catch { /* The server may already have ended the room. */ }
-  sessionStorage.removeItem(`point:${app.roomId}`); sessionStorage.removeItem(`point-name:${app.roomId}`); app.token = null; app.roomId = null; app.state = null; history.replaceState({}, '', '/'); showWelcome();
+  const organiser = isOrganiser();
+  if (organiser && !confirm('End this session for everyone? This will disconnect all team members.')) return;
+  try { await api('/api/action', { type: organiser ? 'end' : 'leave' }); }
+  catch (error) { toast(error.message); return; }
+  exitSession(organiser ? 'Session ended.' : 'You left the session.');
+});
+$('#people-list').addEventListener('click', async event => {
+  const button = event.target.closest('.remove-person');
+  if (!button || !isOrganiser()) return;
+  const name = button.dataset.memberName;
+  if (!confirm(`Remove ${name} from this session?`)) return;
+  button.disabled = true;
+  try { await api('/api/action', { type: 'remove', memberId: button.dataset.memberId }); }
+  catch (error) { button.disabled = false; toast(error.message); }
 });
 $('#settings-button').addEventListener('click', () => { $('#settings-modal').classList.remove('hidden'); $('#deck-setting').focus(); });
 document.querySelectorAll('.close-modal').forEach(button => button.addEventListener('click', () => $('#settings-modal').classList.add('hidden')));

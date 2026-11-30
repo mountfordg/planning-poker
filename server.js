@@ -31,7 +31,7 @@ function publicRoom(room, viewerToken) {
       unanimity: room.round.unanimity || false,
       ...(isOrganiser || (room.round.reveal && room.settings.revealAll) ? { valuesByName: Object.fromEntries([...room.round.votes].map(([token, value]) => [room.members.get(token)?.name || 'Player', value])) } : {})
     } : null,
-    members: [...room.members.entries()].map(([token, member]) => ({ name: member.name, role: member.role, voted: room.round?.votes.has(token) || false })),
+    members: [...room.members.entries()].map(([token, member]) => ({ name: member.name, role: member.role, voted: room.round?.votes.has(token) || false, ...(isOrganiser ? { memberId: member.memberId } : {}) })),
     history: room.history.map(item => ({ id: item.id, statistic: item.statistic, unanimity: item.unanimity, endedAt: item.endedAt, ...(isOrganiser || item.revealAll ? { votes: item.votes } : { votes: null }) })),
     timerExpiresAt: room.timerExpiresAt || null,
     serverNow: Date.now()
@@ -45,6 +45,22 @@ function sendRoom(room) {
   room.version++;
   for (const res of room.listeners) { clearTimeout(res.watchdog); json(res, 200, { ...publicRoom(room, res.viewerToken), version: room.version }); }
   room.listeners.clear();
+}
+function removeMember(room, memberToken, notice = 'removed') {
+  for (const res of room.listeners) {
+    if (res.viewerToken === memberToken) { clearTimeout(res.watchdog); json(res, 200, { [notice]: true }); room.listeners.delete(res); }
+  }
+  room.members.delete(memberToken);
+  sessions.delete(memberToken);
+  room.round?.votes.delete(memberToken);
+}
+function endRoom(room) {
+  clearTimeout(room.timer);
+  for (const res of room.listeners) { clearTimeout(res.watchdog); json(res, 200, { ended: true }); }
+  room.listeners.clear();
+  for (const token of room.members.keys()) sessions.delete(token);
+  room.members.clear();
+  rooms.delete(room.id);
 }
 function requestRoom(req) {
   const token = req.headers['x-player-token'];
@@ -104,7 +120,7 @@ const server = http.createServer(async (req, res) => {
         const data = await body(req), name = cleanText(data.name, 32);
         if (!name) return json(res, 400, { error: 'Enter your name.' });
         const roomId = id(10), token = id(18);
-        const room = { id: roomId, organiserToken: token, members: new Map([[token, { name, role: 'organiser' }]]), settings: defaultSettings(), round: null, history: [], listeners: new Set(), version: 0, timer: null };
+        const room = { id: roomId, organiserToken: token, members: new Map([[token, { memberId: id(6), name, role: 'organiser' }]]), settings: defaultSettings(), round: null, history: [], listeners: new Set(), version: 0, timer: null };
         rooms.set(roomId, room); sessions.set(token, { roomId });
         return json(res, 201, { token, roomId });
       }
@@ -113,7 +129,7 @@ const server = http.createServer(async (req, res) => {
         if (!name) return json(res, 400, { error: 'Enter your name.' });
         if (!room) return json(res, 404, { error: 'That session is no longer available.' });
         if ([...room.members.values()].some(member => member.name.toLowerCase() === name.toLowerCase())) return json(res, 409, { error: 'That name is already in the room. Choose another.' });
-        const token = id(18); room.members.set(token, { name, role: 'member' }); sessions.set(token, { roomId }); sendRoom(room);
+        const token = id(18); room.members.set(token, { memberId: id(6), name, role: 'member' }); sessions.set(token, { roomId }); sendRoom(room);
         return json(res, 201, { token, roomId });
       }
       const { token, session, room } = requestRoom(req);
@@ -133,13 +149,16 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/action' && req.method === 'POST') {
         const data = await body(req), member = room.members.get(token), organiser = member.role === 'organiser';
         if (data.type === 'leave') {
-          room.members.delete(token); sessions.delete(token);
-          if (token === room.organiserToken) {
-            if (room.members.size) { const [next] = room.members.keys(); room.organiserToken = next; room.members.get(next).role = 'organiser'; }
-            else { clearTimeout(room.timer); rooms.delete(room.id); }
-          }
-          if (rooms.has(room.id)) sendRoom(room);
+          if (organiser) return json(res, 403, { error: 'The organiser must end the session.' });
+          removeMember(room, token);
+          sendRoom(room);
           return json(res, 200, { ok: true });
+        }
+        if (data.type === 'end' && organiser) { endRoom(room); return json(res, 200, { ok: true }); }
+        if (data.type === 'remove' && organiser) {
+          const target = [...room.members.entries()].find(([memberToken, person]) => person.memberId === data.memberId && memberToken !== room.organiserToken);
+          if (!target) return json(res, 404, { error: 'That team member is no longer in the session.' });
+          removeMember(room, target[0]); sendRoom(room); return json(res, 200, { ok: true });
         }
         if (data.type === 'vote') {
           if (!room.round || room.round.reveal) return json(res, 409, { error: 'There is no open round.' });

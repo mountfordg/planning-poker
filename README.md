@@ -24,6 +24,7 @@ For an internet deployment, run the container behind a host or reverse proxy tha
 ## What it includes
 
 - Organiser-created sessions with a shareable room URL and a short session code.
+- Members can leave at any time; the organiser can remove a member or end the session for everyone.
 - Named participants and a live vote-completion indicator.
 - Private votes until reveal, with organiser-only visibility throughout the round.
 - Fibonacci, sequential 0–9 then even numbers to 26, or a custom numeric deck, plus an abstain card.
