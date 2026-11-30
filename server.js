@@ -31,7 +31,7 @@ function publicRoom(room, viewerToken) {
       unanimity: room.round.unanimity || false,
       ...(isOrganiser || (room.round.reveal && room.settings.revealAll) ? { valuesByName: Object.fromEntries([...room.round.votes].map(([token, value]) => [room.members.get(token)?.name || 'Player', value])) } : {})
     } : null,
-    members: [...room.members.values()].map((member, token) => ({ name: member.name, role: member.role, voted: room.round?.votes.has(token) || false })),
+    members: [...room.members.entries()].map(([token, member]) => ({ name: member.name, role: member.role, voted: room.round?.votes.has(token) || false })),
     history: room.history.map(item => ({ id: item.id, statistic: item.statistic, unanimity: item.unanimity, endedAt: item.endedAt, ...(isOrganiser || item.revealAll ? { votes: item.votes } : { votes: null }) })),
     timerExpiresAt: room.timerExpiresAt || null,
     serverNow: Date.now()
