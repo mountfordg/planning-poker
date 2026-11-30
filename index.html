@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="description" content="A calm, quick planning poker room for your Scrum team.">
+  <title>Point — Planning poker</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Point home"><span class="brand-mark">p</span><span>point<span class="brand-period">.</span></span></a>
+      <div class="top-actions">
+        <span class="secure-label"><span class="lock-icon">⌑</span> Private votes</span>
+        <button class="icon-button theme-toggle" id="theme-toggle" aria-label="Switch to dark theme" title="Change theme">◐</button>
+      </div>
+    </header>
+
+    <main id="app-main">
+      <section class="welcome-view" id="welcome-view">
+        <div class="welcome-copy">
+          <div class="eyebrow"><span class="sparkle">✳</span> ESTIMATION, TOGETHER</div>
+          <h1>Make good estimates.<br><span>Keep the conversation.</span></h1>
+          <p class="intro">A little focus for the work ahead. Start a room, share the link, and reveal your cards when everyone is ready.</p>
+        </div>
+        <div class="entry-card">
+          <div class="tabs" role="tablist" aria-label="Choose how to join">
+            <button class="tab active" id="create-tab" role="tab" aria-selected="true">Start a session</button>
+            <button class="tab" id="join-tab" role="tab" aria-selected="false">Join a session</button>
+          </div>
+          <form id="entry-form">
+            <label class="field-label" for="player-name">Your name</label>
+            <input id="player-name" name="name" placeholder="e.g. Alex" maxlength="32" autocomplete="name" required>
+            <div class="join-field hidden" id="join-field"><label class="field-label" for="room-id">Session code</label><input id="room-id" placeholder="Paste the session code"></div>
+            <button class="primary-button full-width" id="entry-submit" type="submit">Start a session <span class="button-glyph">✳</span></button>
+            <p class="form-error" id="entry-error" role="alert"></p>
+          </form>
+          <p class="entry-note"><span class="tiny-lock">⌑</span> Your votes stay yours until the reveal.</p>
+        </div>
+        <div class="welcome-footer"><span>MADE FOR THE DISCUSSION, NOT THE DECK.</span><span>NO SIGN-UP REQUIRED</span></div>
+      </section>
+
+      <section class="room-view hidden" id="room-view">
+        <div class="room-heading">
+          <div><div class="eyebrow room-eyebrow"><span class="live-dot"></span> LIVE SESSION <span class="heading-separator">/</span> <span id="member-count">1 member</span></div><h1 id="room-title">Planning session</h1></div>
+          <div class="room-controls"><button class="secondary-button" id="share-button"><span>↗</span> Share session</button><button class="icon-button" id="settings-button" aria-label="Session settings" title="Session settings">⚙</button><button class="icon-button" id="leave-button" aria-label="Leave session" title="Leave session">↪</button></div>
+        </div>
+        <div class="share-strip hidden" id="share-strip"><div class="share-label">SESSION LINK</div><input id="session-link" readonly aria-label="Session link"><button id="copy-button" class="copy-button">Copy link</button><span id="copy-status" class="copy-status" aria-live="polite"></span></div>
+
+        <div class="room-grid">
+          <div class="main-column">
+            <section class="panel round-panel">
+              <div class="panel-heading"><div><div class="section-kicker">CURRENT ESTIMATE</div><h2 id="round-id">Ready when you are</h2></div><div id="round-state" class="round-state"><span class="state-dot"></span> No active round</div></div>
+              <div id="timer-banner" class="timer-banner hidden" role="status"></div>
+              <div id="waiting-callout" class="waiting-callout hidden" role="alert"></div>
+              <div id="deck-area" class="deck-area"><p id="deck-hint" class="deck-hint">Start a round to deal the cards.</p><div id="deck" class="deck" aria-label="Choose your estimate"></div></div>
+              <div class="round-footer"><span id="vote-status" class="vote-status">Votes are private until reveal.</span><button id="reveal-button" class="primary-button hidden">Reveal estimates <span class="button-glyph">✳</span></button></div>
+              <div id="results" class="results hidden"></div>
+            </section>
+
+            <section class="panel people-panel">
+              <div class="panel-heading compact-heading"><div><div class="section-kicker">AT THE TABLE</div><h2>People here <span class="muted" id="people-total">(0)</span></h2></div><span class="participants-note">Everyone gets a seat</span></div>
+              <div id="people-list" class="people-list"></div>
+            </section>
+          </div>
+
+          <aside class="side-column">
+            <section class="panel organiser-panel" id="organiser-panel">
+              <div class="section-kicker">NEXT UP</div><h2>Start a round</h2><p>Enter the ticket the team is estimating.</p>
+              <form id="round-form"><label class="field-label" for="ticket-id">Ticket ID or title</label><div class="round-input-row"><input id="ticket-id" placeholder="e.g. MIN-284" maxlength="60" required><button class="square-button" type="submit" aria-label="Start round">✳</button></div></form>
+              <p class="form-error" id="round-error" role="alert"></p>
+              <div class="organiser-hint"><span>✳</span> You’ll vote too. Cards only turn over when the round ends.</div>
+            </section>
+            <section class="panel history-panel"><div class="panel-heading compact-heading"><div><div class="section-kicker">SESSION NOTES</div><h2>Round history</h2></div><span class="history-count" id="history-count">0</span></div><div id="history-list" class="history-list"><p class="empty-note">Completed estimates will appear here.</p></div></section>
+            <div class="room-footnote"><span>◉</span> Share the session link with your team.<br><span class="footnote-sub">Rooms run while the host stays online.</span></div>
+          </aside>
+        </div>
+      </section>
+    </main>
+    <footer class="page-footer"><span>POINT<span class="brand-period">.</span> PLANNING POKER</span><span>BUILT FOR BETTER ESTIMATES</span></footer>
+  </div>
+
+  <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card"><div class="modal-header"><div><div class="section-kicker">ROOM PREFERENCES</div><h2 id="settings-title">Session settings</h2></div><button class="icon-button close-modal" aria-label="Close settings">×</button></div>
+      <form id="settings-form" class="settings-form">
+        <label class="field-label" for="deck-setting">Numbering deck</label><select id="deck-setting"><option value="fibonacci">Fibonacci · 0, 1, 2, 3, 5 …</option><option value="sequential">Sequential · 0–9, then even numbers to 26</option><option value="custom">Custom number set</option></select>
+        <div id="custom-deck-wrap" class="hidden"><label class="field-label" for="custom-deck">Your numbers, separated by commas</label><input id="custom-deck" placeholder="0, 1, 2, 3, 5, 8, 13, 21"></div>
+        <label class="field-label" for="stat-setting">Room summary</label><select id="stat-setting"><option value="median">Median estimate</option><option value="average">Average</option><option value="nearest">Card closest to average</option><option value="round-up">Average, rounded up</option><option value="round-down">Average, rounded down</option></select>
+        <label class="check-row"><input id="reveal-all-setting" type="checkbox"><span>Reveal every estimate to the whole team</span></label>
+        <div class="settings-divider"></div>
+        <label class="check-row"><input id="timer-enabled-setting" type="checkbox"><span>Automatically end each round</span></label>
+        <div id="timer-options" class="timer-options"><label class="field-label" for="timer-seconds-setting">Timer length</label><div class="input-suffix"><input id="timer-seconds-setting" type="number" min="15" max="600" step="15"><span>seconds</span></div><label class="field-label" for="timer-trigger-setting">Start timer when</label><select id="timer-trigger-setting"><option value="organiser">The organiser starts the round</option><option value="first-vote">The first person votes</option></select></div>
+        <div class="modal-actions"><button class="secondary-button close-modal" type="button">Cancel</button><button class="primary-button" type="submit">Save settings</button></div>
+      </form>
+    </div>
+  </div>
+  <div id="celebration" class="celebration" aria-hidden="true"></div>
+</body>
+</html>

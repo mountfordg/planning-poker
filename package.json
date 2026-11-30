@@ -1,0 +1,12 @@
+{
+  "name": "planning-poker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A lightweight, self-hosted planning poker room for Scrum teams.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
