@@ -60,19 +60,18 @@
               <div class="round-footer"><span id="vote-status" class="vote-status">Votes are private until reveal.</span><button id="reveal-button" class="primary-button hidden">Reveal estimates <span class="button-glyph">✳</span></button></div>
               <div id="results" class="results hidden"></div>
             </section>
-
+            <section class="panel organiser-panel" id="organiser-panel">
+              <div class="section-kicker">NEXT UP</div><h2>Start a round</h2><p>Enter the ticket the team is estimating.</p>
+              <form id="round-form"><label class="field-label" for="ticket-id">Ticket ID or title</label><div class="round-input-row"><input id="ticket-id" placeholder="e.g. MIN-284" maxlength="60" required><button class="square-button" type="submit" aria-label="Start round">✳</button></div></form>
+              <p class="form-error" id="round-error" role="alert"></p>
+              <div class="organiser-hint"><span>✳</span> You’ll vote too. Cards only turn over when the round ends.</div>
+            </section>
           </div>
 
           <aside class="side-column">
             <section class="panel people-panel">
               <div class="panel-heading compact-heading"><div><div class="section-kicker">AT THE TABLE</div><h2>People here <span class="muted" id="people-total">(0)</span></h2></div><span class="participants-note">Everyone gets a seat</span></div>
               <div id="people-list" class="people-list"></div>
-            </section>
-            <section class="panel organiser-panel" id="organiser-panel">
-              <div class="section-kicker">NEXT UP</div><h2>Start a round</h2><p>Enter the ticket the team is estimating.</p>
-              <form id="round-form"><label class="field-label" for="ticket-id">Ticket ID or title</label><div class="round-input-row"><input id="ticket-id" placeholder="e.g. MIN-284" maxlength="60" required><button class="square-button" type="submit" aria-label="Start round">✳</button></div></form>
-              <p class="form-error" id="round-error" role="alert"></p>
-              <div class="organiser-hint"><span>✳</span> You’ll vote too. Cards only turn over when the round ends.</div>
             </section>
             <section class="panel history-panel"><div class="panel-heading compact-heading"><div><div class="section-kicker">SESSION NOTES</div><h2>Round history</h2></div><span class="history-count" id="history-count">0</span></div><div id="history-list" class="history-list"><p class="empty-note">Completed estimates will appear here.</p></div></section>
             <div class="room-footnote"><span>◉</span> Share the session link with your team.<br><span class="footnote-sub">Rooms run while the host stays online.</span></div>
@@ -86,8 +85,14 @@
   <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal-card"><div class="modal-header"><div><div class="section-kicker">ROOM PREFERENCES</div><h2 id="settings-title">Session settings</h2></div><button class="icon-button close-modal" aria-label="Close settings">×</button></div>
       <form id="settings-form" class="settings-form">
-        <label class="field-label" for="deck-setting">Numbering deck</label><select id="deck-setting"><option value="fibonacci">Fibonacci · 0, 1, 2, 3, 5 …</option><option value="sequential">Sequential · 0–9, then even numbers to 26</option><option value="custom">Custom number set</option></select>
+        <label class="field-label" for="deck-setting">Numbering deck</label><select id="deck-setting"><option value="fibonacci">Fibonacci · 0, 1, 2, 3, 5 …</option><option value="sequential">Sequential · 0–9, then even numbers to 26</option><option value="custom">Custom number set</option><option value="slider">Slider · hidden numeric scale</option></select>
         <div id="custom-deck-wrap" class="hidden"><label class="field-label" for="custom-deck">Your numbers, separated by commas</label><input id="custom-deck" placeholder="0, 1, 2, 3, 5, 8, 13, 21"></div>
+        <div id="slider-deck-wrap" class="hidden">
+          <label class="field-label" for="slider-max-setting">Maximum estimate</label><input id="slider-max-setting" type="number" min="1" max="100000" step="any" inputmode="decimal">
+          <label class="field-label" for="slider-curve-setting">Scale progression</label><select id="slider-curve-setting"><option value="linear">Linear</option><option value="exponential">Exponential</option></select>
+          <label class="field-label" for="slider-labels-setting">Labels under the slider</label><input id="slider-labels-setting" placeholder="XS, S, M, L, XL, XXL">
+          <p class="settings-hint">Labels are spread evenly and don’t reveal or change the number used to calculate the estimate.</p>
+        </div>
         <label class="field-label" for="stat-setting">Room summary</label><select id="stat-setting"><option value="median">Median estimate</option><option value="average">Average</option><option value="nearest">Card closest to average</option><option value="round-up">Average, rounded up</option><option value="round-down">Average, rounded down</option></select>
         <label class="check-row"><input id="reveal-all-setting" type="checkbox"><span>Reveal every estimate to the whole team</span></label>
         <div class="settings-divider"></div>
@@ -98,5 +103,6 @@
     </div>
   </div>
   <div id="celebration" class="celebration" aria-hidden="true"></div>
+  <div id="star-celebration" class="star-celebration hidden" role="status" aria-live="polite"><span>★</span><strong>You matched the average!</strong></div>
 </body>
 </html>

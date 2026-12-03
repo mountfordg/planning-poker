@@ -28,6 +28,7 @@ For an internet deployment, run the container behind a host or reverse proxy tha
 - Named participants and a live vote-completion indicator.
 - Private votes until reveal, with organiser-only visibility throughout the round.
 - Fibonacci, sequential 0–9 then even numbers to 26, or a custom numeric deck, plus an abstain card.
+- A hidden-value slider deck with a configurable maximum, linear or exponential scale, and evenly spaced labels such as T-shirt sizes.
 - Median, average, closest card to average, and rounded average summaries.
 - Optional round timer, started by the organiser or first vote, with a reminder for people who have not voted.
-- Round history, optional team-wide reveal, unanimity celebration, and per-device light/dark theme.
+- Round history, optional team-wide reveal, unanimity celebration, average-match gold stars, and per-device light/dark theme.

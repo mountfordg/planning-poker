@@ -13,7 +13,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 
 function id(bytes = 8) { return crypto.randomBytes(bytes).toString('hex'); }
 function cleanText(value, max = 100) { return String(value ?? '').trim().slice(0, max); }
-function defaultSettings() { return { deck: 'fibonacci', customDeck: '0, 1, 2, 3, 5, 8, 13, 21', revealAll: true, statistic: 'median', timerSeconds: 60, timerTrigger: 'organiser', timerEnabled: false }; }
+function defaultSettings() { return { deck: 'fibonacci', customDeck: '0, 1, 2, 3, 5, 8, 13, 21', sliderMax: 100, sliderCurve: 'linear', sliderLabels: 'XS, S, M, L, XL, XXL', revealAll: true, statistic: 'median', timerSeconds: 60, timerTrigger: 'organiser', timerEnabled: false }; }
 function publicRoom(room, viewerToken) {
   const viewer = room.members.get(viewerToken);
   const isOrganiser = viewer?.role === 'organiser';
@@ -29,9 +29,10 @@ function publicRoom(room, viewerToken) {
       timedOut: room.round.timedOut || false,
       myVote: viewerToken ? room.round.votes.get(viewerToken) : undefined,
       unanimity: room.round.unanimity || false,
+      myStar: Boolean(room.round.reveal && room.round.starredTokens?.includes(viewerToken)),
       ...(isOrganiser || (room.round.reveal && room.settings.revealAll) ? { valuesByName: Object.fromEntries([...room.round.votes].map(([token, value]) => [room.members.get(token)?.name || 'Player', value])) } : {})
     } : null,
-    members: [...room.members.entries()].map(([token, member]) => ({ name: member.name, role: member.role, voted: room.round?.votes.has(token) || false, ...(isOrganiser ? { memberId: member.memberId } : {}) })),
+    members: [...room.members.entries()].map(([token, member]) => ({ name: member.name, role: member.role, voted: room.round?.votes.has(token) || false, starred: Boolean(room.round?.reveal && room.round.starredTokens?.includes(token)), ...(isOrganiser ? { memberId: member.memberId } : {}) })),
     history: room.history.map(item => ({ id: item.id, statistic: item.statistic, unanimity: item.unanimity, endedAt: item.endedAt, ...(isOrganiser || item.revealAll ? { votes: item.votes } : { votes: null }) })),
     timerExpiresAt: room.timerExpiresAt || null,
     serverNow: Date.now()
@@ -75,7 +76,11 @@ async function body(req) {
 function validateSettings(input, current) {
   const settings = { ...current };
   if (['fibonacci', 'sequential', 'custom'].includes(input.deck)) settings.deck = input.deck;
+  if (input.deck === 'slider') settings.deck = 'slider';
   if (typeof input.customDeck === 'string') settings.customDeck = input.customDeck.slice(0, 160);
+  if (Number.isFinite(input.sliderMax)) settings.sliderMax = Math.max(1, Math.min(100000, input.sliderMax));
+  if (['linear', 'exponential'].includes(input.sliderCurve)) settings.sliderCurve = input.sliderCurve;
+  if (typeof input.sliderLabels === 'string') settings.sliderLabels = input.sliderLabels.slice(0, 120);
   if (typeof input.revealAll === 'boolean') settings.revealAll = input.revealAll;
   if (['median', 'average', 'nearest', 'round-up', 'round-down'].includes(input.statistic)) settings.statistic = input.statistic;
   if (typeof input.timerEnabled === 'boolean') settings.timerEnabled = input.timerEnabled;
@@ -93,15 +98,19 @@ function finishRound(room) {
   const votes = [...room.round.votes.values()];
   const numbers = votes.filter(value => typeof value === 'number');
   let statistic = null;
+  let average = null;
   if (numbers.length) {
     const sorted = [...numbers].sort((a, b) => a - b);
     const mean = numbers.reduce((a, b) => a + b, 0) / numbers.length;
+    average = Number(mean.toFixed(2));
     const mode = room.settings.statistic;
     statistic = mode === 'average' ? Number(mean.toFixed(2)) : mode === 'round-up' ? Math.ceil(mean) : mode === 'round-down' ? Math.floor(mean) : mode === 'nearest' ? sorted.reduce((a, b) => Math.abs(a - mean) <= Math.abs(b - mean) ? a : b) : sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : Number(((sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2).toFixed(2));
   }
   room.round.reveal = true;
   room.round.timedOut = Boolean(room.timerExpiresAt && room.timerExpiresAt <= Date.now());
   room.round.unanimity = numbers.length > 0 && numbers.every(value => value === numbers[0]);
+  room.round.average = average;
+  room.round.starredTokens = average === null ? [] : [...room.round.votes.entries()].filter(([, value]) => typeof value === 'number' && Number(value.toFixed(2)) === average).map(([token]) => token);
   room.history.unshift({ id: room.round.id, votes: Object.fromEntries([...room.round.votes].map(([token, value]) => [room.members.get(token)?.name || 'Player', value])), statistic, unanimity: room.round.unanimity, revealAll: room.settings.revealAll, endedAt: Date.now() });
   room.history = room.history.slice(0, 30);
   clearTimeout(room.timer);
@@ -163,8 +172,8 @@ const server = http.createServer(async (req, res) => {
         if (data.type === 'vote') {
           if (!room.round || room.round.reveal) return json(res, 409, { error: 'There is no open round.' });
           const value = data.value === '?' ? '?' : Number(data.value);
-          const allowed = room.settings.deck === 'custom' ? room.settings.customDeck.split(',').map(x => x.trim()) : room.settings.deck === 'sequential' ? ['0','1','2','3','4','5','6','7','8','9','10','12','14','16','18','20','22','24','26'] : ['0','1','2','3','5','8','13','21','34'];
-          if (value !== '?' && (!Number.isFinite(value) || !allowed.includes(String(value)))) return json(res, 400, { error: 'Choose a card from this room’s deck.' });
+          const allowed = room.settings.deck === 'custom' ? room.settings.customDeck.split(',').map(x => x.trim()) : room.settings.deck === 'sequential' ? ['0','1','2','3','4','5','6','7','8','9','10','12','14','16','18','20','22','24','26'] : room.settings.deck === 'slider' ? null : ['0','1','2','3','5','8','13','21','34'];
+          if (value !== '?' && (!Number.isFinite(value) || (allowed ? !allowed.includes(String(value)) : value < 0 || value > room.settings.sliderMax))) return json(res, 400, { error: 'Choose an estimate within this room’s scale.' });
           room.round.votes.set(token, value);
           if (room.settings.timerEnabled && room.settings.timerTrigger === 'first-vote' && !room.timer) { room.timerExpiresAt = Date.now() + room.settings.timerSeconds * 1000; room.timer = setTimeout(() => finishRound(room), room.settings.timerSeconds * 1000); }
           sendRoom(room);

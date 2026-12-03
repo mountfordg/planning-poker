@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const app = { token: null, roomId: null, state: null, version: -1, joining: false, polling: false, theme: localStorage.getItem('point-theme') || 'light', selected: null, lastCelebrated: null };
+const app = { token: null, roomId: null, state: null, version: -1, joining: false, polling: false, theme: localStorage.getItem('point-theme') || 'light', selected: null, sliderPosition: 50, lastCelebrated: null, lastStarred: null };
 const params = new URLSearchParams(location.search);
 app.roomId = params.get('room');
 document.documentElement.dataset.theme = app.theme;
@@ -46,10 +46,33 @@ function deckValues() {
   if (setting.deck === 'custom') return setting.customDeck.split(',').map(value => value.trim()).filter(Boolean);
   return ['0','1','2','3','5','8','13','21','34'];
 }
+function sliderEstimate(position) {
+  const settings = app.state.settings;
+  const progress = position / 100;
+  const value = settings.sliderCurve === 'exponential' ? settings.sliderMax * (2 ** progress - 1) : settings.sliderMax * progress;
+  return Number(value.toFixed(2));
+}
+function sliderPositionFromEstimate(value) {
+  const settings = app.state.settings;
+  const ratio = Number(value) / settings.sliderMax;
+  const progress = settings.sliderCurve === 'exponential' ? Math.log2(1 + ratio) : ratio;
+  return Math.max(0, Math.min(100, Math.round(progress * 100)));
+}
 function esc(text) { return String(text ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[char])); }
 function makeDeck() {
   const deck = $('#deck'); deck.replaceChildren();
-  for (const value of deckValues()) {
+  const settings = app.state?.settings;
+  if (settings?.deck === 'slider') {
+    const wrap = document.createElement('div'); wrap.className = 'estimate-slider';
+    const range = document.createElement('input'); range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '1'; range.value = String(typeof app.selected === 'number' ? sliderPositionFromEstimate(app.selected) : app.sliderPosition); range.disabled = !app.state?.round || app.state.round.reveal; range.setAttribute('aria-label', 'Select an estimate on a hidden numeric scale');
+    const labelLine = document.createElement('div'); labelLine.className = 'slider-labels';
+    const labels = settings.sliderLabels.split(',').map(label => label.trim()).filter(Boolean);
+    labels.forEach((label, index) => { const item = document.createElement('span'); item.textContent = label; item.style.left = `${labels.length < 2 ? 0 : index / (labels.length - 1) * 100}%`; labelLine.append(item); });
+    range.addEventListener('input', () => { app.sliderPosition = Number(range.value); });
+    const submit = document.createElement('button'); submit.type = 'button'; submit.className = 'primary-button slider-submit'; submit.textContent = app.selected === null ? 'Lock estimate' : 'Update estimate'; submit.disabled = !app.state?.round || app.state.round.reveal; submit.addEventListener('click', () => vote(sliderEstimate(Number(range.value))));
+    wrap.append(range, labelLine, submit); deck.append(wrap);
+  }
+  if (settings?.deck !== 'slider') for (const value of deckValues()) {
     const button = document.createElement('button'); button.type = 'button'; button.className = `estimate-card${String(app.selected) === value ? ' selected' : ''}`; button.textContent = value; button.setAttribute('aria-label', `Choose estimate ${value}`);
     button.disabled = !app.state?.round || app.state.round.reveal;
     button.addEventListener('click', () => vote(Number(value)));
@@ -70,7 +93,7 @@ function renderPeople(state) {
     const status = state.round ? (member.voted ? (state.round.reveal ? 'Revealed' : 'Voted') : 'Thinking') : 'Here';
     const detail = member.voted && state.round?.reveal && value !== undefined ? ` · ${value === '?' ? 'Unsure' : esc(value)}` : '';
     const removeButton = member.memberId && member.role !== 'organiser' ? `<button class="remove-person" type="button" data-member-id="${esc(member.memberId)}" data-member-name="${esc(member.name)}" aria-label="Remove ${esc(member.name)}" title="Remove ${esc(member.name)}">×</button>` : '';
-    return `<div class="person-row"><div class="avatar avatar-${index % 6}">${esc(member.name.slice(0,1).toUpperCase())}</div><div class="person-name">${esc(member.name)}${member.role === 'organiser' ? '<span class="organiser-tag">HOST</span>' : ''}</div><div class="person-status"><span class="person-indicator ${member.voted ? 'done' : ''}"></span>${status}${detail}</div>${removeButton}</div>`;
+    return `<div class="person-row"><div class="avatar avatar-${index % 6}">${esc(member.name.slice(0,1).toUpperCase())}</div><div class="person-name">${esc(member.name)}${member.role === 'organiser' ? '<span class="organiser-tag">HOST</span>' : ''}${member.starred ? '<span class="matched-star" title="Matched the round average">★</span>' : ''}</div><div class="person-status"><span class="person-indicator ${member.voted ? 'done' : ''}"></span>${status}${detail}</div>${removeButton}</div>`;
   }).join('') || '<p class="empty-note">Waiting for people to join.</p>';
 }
 function renderResults(state) {
@@ -135,11 +158,18 @@ function render(state) {
   $('#ticket-id').disabled = Boolean(current && !current.reveal);
   $('#deck-hint').textContent = !current ? 'Start a round to deal the cards.' : current.reveal ? 'Ready for the next estimate? Start another round.' : 'Choose a card. Your estimate stays hidden until reveal.';
   app.selected = current?.myVote ?? null;
+  if (typeof current?.myVote === 'number' && state.settings.deck === 'slider') app.sliderPosition = sliderPositionFromEstimate(current.myVote);
   makeDeck();
   $('#vote-status').textContent = current ? current.reveal ? 'This round is complete.' : `${Object.keys(current.votes || {}).length} of ${state.members.length} voted · your vote is private` : 'Votes are private until reveal.';
   if (current && !oldReveal && current.reveal && current.unanimity && app.lastCelebrated !== current.id) { app.lastCelebrated = current.id; celebrate(); }
-  renderPeople(state); renderResults(state); renderHistory(state); renderTimer(state);
+  renderPeople(state); renderResults(state); renderHistory(state); renderTimer(state); showAverageStar(current);
   syncSettings(state.settings);
+}
+function showAverageStar(round) {
+  if (!round?.reveal || !round.myStar || app.lastStarred === round.id) return;
+  app.lastStarred = round.id;
+  const overlay = $('#star-celebration'); overlay.classList.remove('hidden'); overlay.classList.remove('star-pop'); void overlay.offsetWidth; overlay.classList.add('star-pop');
+  setTimeout(() => { overlay.classList.remove('star-pop'); overlay.classList.add('hidden'); }, 2200);
 }
 async function poll() {
   if (!app.token || app.polling) return;
@@ -193,17 +223,19 @@ $('#settings-button').addEventListener('click', () => { $('#settings-modal').cla
 document.querySelectorAll('.close-modal').forEach(button => button.addEventListener('click', () => $('#settings-modal').classList.add('hidden')));
 $('#settings-modal').addEventListener('click', event => { if (event.target === $('#settings-modal')) $('#settings-modal').classList.add('hidden'); });
 $('#deck-setting').addEventListener('change', () => $('#custom-deck-wrap').classList.toggle('hidden', $('#deck-setting').value !== 'custom'));
+$('#deck-setting').addEventListener('change', () => $('#slider-deck-wrap').classList.toggle('hidden', $('#deck-setting').value !== 'slider'));
 $('#timer-enabled-setting').addEventListener('change', () => $('#timer-options').classList.toggle('hidden', !$('#timer-enabled-setting').checked));
 function syncSettings(settings) {
   if (!settings || $('#settings-modal').classList.contains('saving')) return;
   $('#deck-setting').value = settings.deck; $('#custom-deck').value = settings.customDeck; $('#custom-deck-wrap').classList.toggle('hidden', settings.deck !== 'custom');
+  $('#slider-max-setting').value = settings.sliderMax; $('#slider-curve-setting').value = settings.sliderCurve; $('#slider-labels-setting').value = settings.sliderLabels; $('#slider-deck-wrap').classList.toggle('hidden', settings.deck !== 'slider');
   $('#stat-setting').value = settings.statistic; $('#reveal-all-setting').checked = settings.revealAll;
   $('#timer-enabled-setting').checked = settings.timerEnabled; $('#timer-seconds-setting').value = settings.timerSeconds; $('#timer-trigger-setting').value = settings.timerTrigger; $('#timer-options').classList.toggle('hidden', !settings.timerEnabled);
 }
 $('#settings-form').addEventListener('submit', async event => {
   event.preventDefault(); const modal = $('#settings-modal'); modal.classList.add('saving');
   try {
-    await api('/api/action', { type: 'settings', settings: { deck: $('#deck-setting').value, customDeck: $('#custom-deck').value, statistic: $('#stat-setting').value, revealAll: $('#reveal-all-setting').checked, timerEnabled: $('#timer-enabled-setting').checked, timerSeconds: Number($('#timer-seconds-setting').value), timerTrigger: $('#timer-trigger-setting').value } });
+    await api('/api/action', { type: 'settings', settings: { deck: $('#deck-setting').value, customDeck: $('#custom-deck').value, sliderMax: Number($('#slider-max-setting').value), sliderCurve: $('#slider-curve-setting').value, sliderLabels: $('#slider-labels-setting').value, statistic: $('#stat-setting').value, revealAll: $('#reveal-all-setting').checked, timerEnabled: $('#timer-enabled-setting').checked, timerSeconds: Number($('#timer-seconds-setting').value), timerTrigger: $('#timer-trigger-setting').value } });
     modal.classList.add('hidden');
   } catch (error) { toast(error.message); }
   finally { modal.classList.remove('saving'); }
